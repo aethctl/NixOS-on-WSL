@@ -29,41 +29,7 @@ irm https://raw.githubusercontent.com/aethctl/NixOS-on-WSL/main/install.ps1 | ie
 Setup asks four questions (username, hostname, git user and email), then it will show you what the installer will do, and then does the rest.
 A backup is made during install incase anything goes wrong and running the command again updates instead of reinstalling.
 
-```
-    \\  \\ //       NixOS on WSL
-   ==\\__\\/ //     one command, start to finish
-     //   \\//
-  ==//     //==     github.com/aethctl/NixOS-on-WSL
-   //\\___//
-  // /\\  \\==
-    // \\  \\
-
-  ✓  Checking Windows  build 26300 · WSL 3.0.5
-
-    distro     NixOS  C:\Users\you\AppData\Local\WSL\NixOS
-    user       you
-    hostname   nixos
-    git        You <you@example.com>
-    ssh        ssh nixos  port 2222, 1 Windows key(s)
-    signing    every commit, with the Windows ssh-agent key
-    dev tools  direnv, podman, distrobox, act, gh
-    terminal   Windows Terminal profile, as default
-    background starts when opened
-
-  ›  Enter to start, e to change, q to quit
-
-  ✓  Fetching the configuration  aethctl/NixOS-on-WSL@main
-  ✓  Downloading NixOS-WSL  2605.7.2  551 MB, verified
-  ✓  Installing NixOS  C:\Users\you\AppData\Local\WSL\NixOS
-  ✓  Placing the configuration in /etc/nixos
-  ✓  Building NixOS
-  ✓  Linking /etc/nixos to the repository
-  ✓  Starting the new system  signed in as you
-  ✓  Theming Windows Terminal  NixOS Mono, default profile
-  ✓  Adding ssh config  ssh nixos
-
-  ✓  NixOS is ready
-```
+<img width="1143" height="550" alt="image" src="https://github.com/user-attachments/assets/4f9179ff-241a-45fb-a826-df7b6d9f112f" />
 
 ## What you get
 
