@@ -52,6 +52,8 @@ $log = Join-Path $data ("logs\install-{0:yyyyMMdd-HHmmss}.log" -f $started)
 # ---------------------------------------------------------------------------------------------
 # Look
 
+$installerVersion = '1.1.0'
+
 # Unicode glyphs where the console can draw them: Windows Terminal (WT_SESSION is missing when it is
 # only the default terminal, as for an admin PowerShell), VS Code, and Windows 11's console (Cascadia)
 $fancy = [bool]$env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode' -or
@@ -112,12 +114,50 @@ function Fail([string]$message, [string[]]$tail) {
     throw [Exception]::new("NOWSL::$message`n" + ($tail -join "`n"))
 }
 
+function Info([int]$room) {
+    # what fastfetch would say about this PC, as far as setting up NixOS goes
+    $os = try { Get-CimInstance Win32_OperatingSystem } catch { $null }
+    $cs = try { Get-CimInstance Win32_ComputerSystem } catch { $null }
+    $cpu = try { Get-CimInstance Win32_Processor | Select-Object -First 1 } catch { $null }
+    $gpu = try { @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual|Parsec|Meta|Indirect' } |
+                   ForEach-Object { $_.Name.Trim() }) -join ', ' } catch { '' }
+    $v = Wsl @('--version')
+    $rows = [ordered]@{}
+    $rows['version'] = "installer $installerVersion"
+    if ($os) { $rows['windows'] = ($os.Caption -replace '^Microsoft\s+', '') + " $($G.dot) build $($os.BuildNumber)" }
+    $rows['wsl'] = if ($v.Code -eq 0 -and $v.Out -match '(\d+\.\d+\.\d+)') { $Matches[1] + $(if ($v.Out -match 'Kernel version:\s*(\S+)') { " $($G.dot) kernel $($Matches[1])" }) } else { 'not installed yet' }
+    if ($cpu) { $rows['cpu'] = ($cpu.Name -replace '\((R|TM)\)', '' -replace '\s+', ' ').Trim() + " ($($cpu.NumberOfLogicalProcessors) threads)" }
+    if ($gpu) { $rows['gpu'] = $gpu }
+    if ($os) {
+        $total = $os.TotalVisibleMemorySize / 1MB; $used = $total - $os.FreePhysicalMemory / 1MB
+        $rows['memory'] = '{0:N1} GiB / {1:N1} GiB ({2}%)' -f $used, $total, [int](100 * $used / $total)
+    }
+    try {
+        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($(if ($Location) { $Location } else { $env:LOCALAPPDATA })))
+        $rows['disk'] = '{0} {1:N0} GiB free of {2:N0} GiB' -f $drive.Name.TrimEnd('\'), ($drive.AvailableFreeSpace / 1GB), ($drive.TotalSize / 1GB)
+    } catch { }
+    if ($cs) {
+        $rows['virt'] = if ($cs.HypervisorPresent) { 'hypervisor running' }
+                        elseif ($cpu -and $cpu.VirtualizationFirmwareEnabled) { 'on in firmware' } else { 'off in firmware (needed for WSL 2)' }
+    }
+    $rows['shell'] = "PowerShell $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
+
+    $title = 'NixOS on WSL Installer'
+    $lines = @((Bright $title), (Dim "github.com/$Repo"), (Dim ([string]$G.line * $title.Length)))
+    foreach ($k in $rows.Keys) { $lines += (Dim $k.PadRight(9)) + (Soft (Fit $rows[$k] ($room - 9))) }
+    $lines += ''
+    # fastfetch's colour row, in the theme's greys
+    $lines += (@(236, 239, 242, 245, 248, 251, 254, 15 | ForEach-Object { if ($vt) { "$esc[38;5;${_}m$([char]0x25CF)$esc[0m" } else { 'o' } }) -join ' ')
+    $lines
+}
+
 function Banner {
-    $text = @((Bright 'NixOS on WSL'), (Dim 'one command, start to finish'), '', (Dim "github.com/$Repo"))
+    $beside = (Width) -ge 96
+    $text = @(Info $(if ($beside) { (Width) - 52 } else { (Width) - 4 }))
     Out
     if (-not $fancy) {
         foreach ($l in @('    \\  \\ //', '   ==\\__\\/ //', '     //   \\//', '  ==//     //==', '   //\\___//', '  // /\\  \\==', '    // \\  \\')) { Out "  $l" }
-        Out; foreach ($t in $text) { if ($t) { Out "  $t" } }; Out
+        Out; foreach ($t in $text) { Out "  $t" }; Out
         return
     }
     # fastfetch's NixOS logo. Kept ASCII here (PowerShell 5.1 reads saved scripts as ANSI): letters stand
@@ -147,7 +187,7 @@ function Banner {
     $glyph = @{ '^' = 0x2580; 'o' = 0x2584; '#' = 0x2588; 'p' = 0x2596; 'q' = 0x2597; 'd' = 0x2598
                 'L' = 0x2599; 'T' = 0x259B; 'J' = 0x259C; 'b' = 0x259D; 'F' = 0x259F }
     $tone = @{ '1' = '97'; '3' = '97'; '6' = '97'; '2' = '90'; '4' = '90'; '5' = '90' }
-    $beside = (Width) -ge 92
+    $top = [Math]::Max(0, [int][Math]::Floor(($logo.Count - $text.Count) / 2))
     for ($i = 0; $i -lt $logo.Count; $i++) {
         $sb = New-Object Text.StringBuilder
         $width = 0
@@ -159,11 +199,11 @@ function Banner {
         }
         if ($vt) { [void]$sb.Append("$esc[0m") }
         $line = '  ' + $sb.ToString()
-        if ($beside -and $i -ge 8 -and $i -lt 8 + $text.Count) { $line += (' ' * (48 - $width)) + $text[$i - 8] }
+        if ($beside -and $i -ge $top -and $i -lt $top + $text.Count) { $line += (' ' * (48 - $width)) + $text[$i - $top] }
         Out $line
     }
     Out
-    if (-not $beside) { foreach ($t in $text) { if ($t) { Out "  $t" } }; Out }
+    if (-not $beside) { foreach ($t in $text) { Out "  $t" }; Out }
 }
 
 function Ask([string]$label, [string]$default, [scriptblock]$valid) {
