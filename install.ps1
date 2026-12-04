@@ -265,15 +265,20 @@ Begin-Step 'Checking Windows'
 if ($build -lt 19041) { Fail "WSL 2 needs Windows 10 version 2004 (build 19041) or newer; this is build $build." }
 $v = Wsl @('--version')
 $wslVersion = if ($v.Code -eq 0 -and $v.Out -match '(\d+\.\d+\.\d+)') { [version]$Matches[1] } else { $null }
+# WSL 2 runs on the Virtual Machine Platform, whose service is vmcompute. The WSL app can be
+# installed without it (from the Store), and then every distribution fails to start.
+$vmp = [bool](Get-Service vmcompute -ErrorAction SilentlyContinue)
 
-if (-not $wslVersion) {
-    End-Step "build $build, WSL not installed"
-    Begin-Step 'Installing WSL'
+if (-not $wslVersion -or -not $vmp) {
+    End-Step ("build $build, " + $(if (-not $wslVersion) { 'WSL not installed' } else { 'Virtual Machine Platform off' }))
+    Begin-Step $(if (-not $wslVersion) { 'Installing WSL' } else { 'Turning on the Virtual Machine Platform' })
     Tick-Step 'Windows will ask for permission'
-    try { Start-Process wsl.exe -ArgumentList '--install --no-distribution' -Verb RunAs -Wait }
+    $elevated = 'wsl.exe --install --no-distribution; dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart'
+    try { Start-Process powershell.exe -ArgumentList "-NoProfile -WindowStyle Hidden -Command `"$elevated`"" -Verb RunAs -Wait }
     catch { Fail 'WSL needs your permission to install. Run the command again and choose Yes.' }
     $v = Wsl @('--version')
-    if ($v.Code -eq 0 -and $v.Out -match '(\d+\.\d+\.\d+)') {
+    $vmp = [bool](Get-Service vmcompute -ErrorAction SilentlyContinue)
+    if ($v.Code -eq 0 -and $v.Out -match '(\d+\.\d+\.\d+)' -and $vmp) {
         $wslVersion = [version]$Matches[1]
         End-Step "WSL $wslVersion"
     } else {
@@ -467,7 +472,14 @@ try {
             Tick-Step 'importing'
             New-Item -ItemType Directory -Force -Path $Location | Out-Null
             $r = Wsl @('--import', $Name, $Location, $image, '--version', '2')
-            if ($r.Code -ne 0) { Fail "WSL could not install $Name." @($r.Out) }
+            if ($r.Code -ne 0) {
+                $hint = if ($r.Out -match 'HYPERV_NOT_INSTALLED|virtuali[sz]ation') {
+                    'Turn on SVM (AMD) or VT-x (Intel) in your firmware settings, then run the command again.'
+                } elseif ($r.Out -match 'HCS_E_SERVICE_NOT_AVAILABLE|required feature') {
+                    'The Virtual Machine Platform is off. Restart Windows and run the command again.'
+                } else { "WSL said:" }
+                Fail "WSL could not install $Name." (@($hint) + @($r.Out -split "`n" | Where-Object { $_ -notmatch '^(Installing:|If this error)' }))
+            }
         }
         Tick-Step 'first start'
         $r = Wsl @('-d', $Name, '-u', 'root', '--exec', '/bin/sh', '-c', 'true')
