@@ -7,7 +7,7 @@
 
 # NixOS on WSL
 
-**One command. Windows to a themed, flake-based NixOS, start to finish.**
+**One powershell command to a complete NixOS WSL system with flakes**
 
 [![check](https://github.com/aethctl/NixOS-on-WSL/actions/workflows/check.yml/badge.svg)](https://github.com/aethctl/NixOS-on-WSL/actions/workflows/check.yml)
 ![NixOS 26.05](https://img.shields.io/badge/NixOS-26.05-18181b?logo=nixos&logoColor=white)
@@ -20,20 +20,20 @@
 
 ## Install
 
-Open **PowerShell** (no admin needed) and run:
+Open **PowerShell** and run
 
 ```powershell
 irm https://raw.githubusercontent.com/aethctl/NixOS-on-WSL/main/install.ps1 | iex
 ```
 
-`irm` is PowerShell's built-in curl. From **cmd**, the same with curl itself:
+`irm` is PowerShell's built in curl.
 
 ```bat
 curl -fsSL https://raw.githubusercontent.com/aethctl/NixOS-on-WSL/main/install.ps1 -o "%TEMP%\nixos-on-wsl.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\nixos-on-wsl.ps1"
 ```
 
-It asks four questions (user name, hostname, git name and email), shows what it will do, and does the rest.
-Nothing is overwritten without a copy being kept, and running it again updates instead of reinstalling.
+Setup asks four questions (username, hostname, git user and email), then it will show you what the installer will do, and then does the rest.
+A backup is made during install incase anything goes wrong and running the command again updates instead of reinstalling.
 
 ```
     \\  \\ //       NixOS on WSL
