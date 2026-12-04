@@ -284,7 +284,9 @@ if (-not $wslVersion -or -not $vmp) {
     } else {
         # the Virtual Machine Platform turns on at the next start
         $again = if ($self) { "& '$self'" } else { "irm https://raw.githubusercontent.com/$Repo/$Ref/install.ps1 | iex" }
-        Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'NixOS-on-WSL' `
+        $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+        if (-not (Test-Path $runOnce)) { New-Item -Path $runOnce -Force | Out-Null }  # absent on a fresh profile
+        Set-ItemProperty -Path $runOnce -Name 'NixOS-on-WSL' `
             -Value "powershell.exe -NoExit -ExecutionPolicy Bypass -Command `"$again`""
         End-Step 'restart needed'
         Out
