@@ -1,0 +1,30 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  flake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Evaluate the example system
+        run: nix eval .#nixosConfigurations.example.config.system.build.toplevel.drvPath
+      - name: Formatting
+        run: nix run nixpkgs#nixfmt -- --check $(git ls-files '*.nix')
+      - name: Bootstrap script
+        run: nix run nixpkgs#shellcheck -- scripts/bootstrap.sh
+
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse install.ps1 (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          if ([IO.File]::ReadAllBytes("$PWD\install.ps1") | Where-Object { $_ -gt 127 }) { Write-Error 'install.ps1 must stay ASCII'; exit 1 }

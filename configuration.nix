@@ -1,85 +1,98 @@
-# configuration.nix for WSL2.0 made by aethctl (github.com/aethctl)
-# each section is commented and seperated by category to make it easier to edit and understand
-# for help and documentation refer to https://nix-community.github.io/NixOS-WSL
+# NixOS on WSL, by aethctl (github.com/aethctl/NixOS-on-WSL)
+# Each section is commented and separated by category, so it is easy to read and change.
+# Your own values (user, hostname, keys) live in local.nix; the defaults in settings.nix.
+# NixOS-WSL options: https://nix-community.github.io/NixOS-WSL  |  all options: https://search.nixos.org/options
 
-
-{ config, lib, pkgs, ... }:
+{
+  lib,
+  pkgs,
+  inputs,
+  settings,
+  ...
+}:
 
 let
-  user = "aethctl";
-  # Public keys allowed to SSH in as aethctl (first one = Windows key, C:\Users\dylan\.ssh\id_ed25519.pub)
-  sshKeys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0rF5WLX46BhOjfu0kwkxNeseoFuRZOzwjVRod4swVx aethctl@windows"
-  ];
+  s = settings;
 in
 {
   imports = [
-    <nixos-wsl/modules>
     ./modules/shell.nix
     ./modules/starship.nix
     ./modules/fastfetch.nix
+    ./modules/ssh.nix
     ./modules/dev.nix
   ];
 
   # --- WSL
   wsl.enable = true;
-  wsl.defaultUser = user;
-  wsl.wslConf.network.hostname = "nixos";
-  networking.hostName = "nixos";
-
+  wsl.defaultUser = s.user;
+  wsl.wslConf.network.hostname = s.hostname;
+  networking.hostName = s.hostname;
+  nixpkgs.hostPlatform = s.platform;
 
   # --- User
-  users.users.${user} = {
+  users.users.${s.user} = {
     isNormalUser = true;
     extraGroups = [ "wheel" ];
-    openssh.authorizedKeys.keys = sshKeys;
     shell = pkgs.zsh;
   };
-  # WSL doesnt need a sudo password so it is disabled
+  # WSL users have no password, so sudo does not ask for one
   security.sudo.wheelNeedsPassword = false;
 
-
   # --- Nix
-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
-  nix.settings.trusted-users = [ "root" user ];
-  nix.gc = { automatic = true; dates = "weekly"; options = "--delete-older-than 14d"; };
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    trusted-users = [
+      "root"
+      s.user
+    ];
+    auto-optimise-store = true;
+  };
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 14d";
+  };
+  # `nix shell nixpkgs#…` and `nix-shell -p …` use the same nixpkgs as the system
+  nix.registry.nixpkgs.flake = inputs.nixpkgs;
+  nix.nixPath = [ "nixpkgs=${inputs.nixpkgs}" ];
+  nix.channel.enable = false;
+  # Lets prebuilt Linux binaries run (VS Code's server, language servers, …)
   programs.nix-ld.enable = true;
 
-
-  # --- SSH server: `ssh nixos` (port 2222, keys only)
-  services.openssh = {
-    enable = true;
-    ports = [ 2222 ];
-    openFirewall = true;
-    settings = {
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
-      AllowUsers = [ user ];
-    };
-  };
-
+  # --- This configuration: /etc/nixos is yours to edit and commit, no sudo needed
+  systemd.tmpfiles.rules = [ "Z /etc/nixos - ${s.user} users -" ];
 
   # --- Git
   programs.git = {
     enable = true;
     config = {
       init.defaultBranch = "main";
-      core.sshCommand = "/mnt/c/Windows/System32/OpenSSH/ssh.exe";
+      pull.rebase = true;
+      # root (nixos-rebuild) reads the flake in /etc/nixos, which you own
+      safe.directory = "/etc/nixos";
+      user = lib.filterAttrs (_: v: v != null) { inherit (s.git) name email; };
     };
   };
 
+  # --- Packages
+  environment.systemPackages =
+    (with pkgs; [
+      curl
+      wget
+      unzip
+      neovim
+      btop
+      ripgrep
+      fd
+      jq
+    ])
+    ++ map (name: lib.getAttrFromPath (lib.splitString "." name) pkgs) s.packages;
 
-# --- Packages
-  environment.systemPackages = with pkgs; [
-    curl
-    wget
-    neovim
-    btop
-    ripgrep
-  ];
-
-# --- Version
-  # Dont edit this unless you know what youre doing
-  system.stateVersion = "26.05";
+  # --- Version
+  # The release this machine was first installed with. Do not change it to upgrade.
+  system.stateVersion = s.stateVersion;
 }
