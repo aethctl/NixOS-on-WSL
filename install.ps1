@@ -52,7 +52,10 @@ $log = Join-Path $data ("logs\install-{0:yyyyMMdd-HHmmss}.log" -f $started)
 # ---------------------------------------------------------------------------------------------
 # Look
 
-$fancy = [bool]$env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode'
+# Unicode glyphs where the console can draw them: Windows Terminal (WT_SESSION is missing when it is
+# only the default terminal, as for an admin PowerShell), VS Code, and Windows 11's console (Cascadia)
+$fancy = [bool]$env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode' -or
+         ($Host.UI.SupportsVirtualTerminal -and [Environment]::OSVersion.Version.Build -ge 22000)
 $vt = $fancy -or $Host.UI.SupportsVirtualTerminal
 $esc = [char]27
 function Paint([string]$code, [string]$text) { if ($vt) { "$esc[${code}m$text$esc[0m" } else { $text } }
@@ -110,23 +113,57 @@ function Fail([string]$message, [string[]]$tail) {
 }
 
 function Banner {
-    $logo = @(
-        '    \\  \\ //    ',
-        '   ==\\__\\/ //  ',
-        '     //   \\//   ',
-        '  ==//     //==  ',
-        '   //\\___//     ',
-        '  // /\\  \\==   ',
-        '    // \\  \\    '
-    )
-    $text = @('', (Bright 'NixOS on WSL'), (Dim 'one command, start to finish'), '', (Dim "github.com/$Repo"), '', '')
+    $text = @((Bright 'NixOS on WSL'), (Dim 'one command, start to finish'), '', (Dim "github.com/$Repo"))
     Out
+    if (-not $fancy) {
+        foreach ($l in @('    \\  \\ //', '   ==\\__\\/ //', '     //   \\//', '  ==//     //==', '   //\\___//', '  // /\\  \\==', '    // \\  \\')) { Out "  $l" }
+        Out; foreach ($t in $text) { if ($t) { Out "  $t" } }; Out
+        return
+    }
+    # fastfetch's NixOS logo. Kept ASCII here (PowerShell 5.1 reads saved scripts as ANSI): letters stand
+    # for the block characters and a digit names the lambda that follows, each lambda in one of two tones.
+    $logo = @(
+        '1           1qooo       2qoooo    ooop',
+        '           1J###L       2J###L  F###T',
+        '            1J###L       2J###LF###T',
+        '             1J###L       2J######T',
+        '      1F#################L 2J####T     3FL',
+        '     1F###################L 2J###L    3F##L',
+        '            5oooop           2J###L  3F###T',
+        '           5F###T             2J##T 3F###T',
+        '          5F###T               2JT 3F###T',
+        ' 5F###########T                  3F##########L',
+        ' 5J##########T                  3F###########T',
+        '       5F###T 6FL               3F###T',
+        '      5F###T 6F##L             3F###T',
+        '     5F###T  6J###L           3b^^^^',
+        '     5J##T    6J###L 4J##################T',
+        '      5JT     6F####L 4J################T',
+        '            6F######L         4J###L',
+        '           6F###TJ###L         4J###L',
+        '          6F###T  J###L         4J###L',
+        '          6b^^^    ^^^^d         4^^^d'
+    )
+    $glyph = @{ '^' = 0x2580; 'o' = 0x2584; '#' = 0x2588; 'p' = 0x2596; 'q' = 0x2597; 'd' = 0x2598
+                'L' = 0x2599; 'T' = 0x259B; 'J' = 0x259C; 'b' = 0x259D; 'F' = 0x259F }
+    $tone = @{ '1' = '97'; '3' = '97'; '6' = '97'; '2' = '90'; '4' = '90'; '5' = '90' }
+    $beside = (Width) -ge 92
     for ($i = 0; $i -lt $logo.Count; $i++) {
-        # two tones, like the logo's two sets of lambdas
-        $l = if ($vt) { (Dim $logo[$i]) -replace '(\\+)', "$esc[97m`$1$esc[90m" } else { $logo[$i] }
-        Out ('  ' + $l + '   ' + $text[$i])
+        $sb = New-Object Text.StringBuilder
+        $width = 0
+        foreach ($ch in $logo[$i].ToCharArray()) {
+            $c = [string]$ch
+            if ($tone.ContainsKey($c)) { if ($vt) { [void]$sb.Append("$esc[$($tone[$c])m") } }
+            elseif ($glyph.ContainsKey($c)) { [void]$sb.Append([char]$glyph[$c]); $width++ }
+            else { [void]$sb.Append($c); $width++ }
+        }
+        if ($vt) { [void]$sb.Append("$esc[0m") }
+        $line = '  ' + $sb.ToString()
+        if ($beside -and $i -ge 8 -and $i -lt 8 + $text.Count) { $line += (' ' * (48 - $width)) + $text[$i - 8] }
+        Out $line
     }
     Out
+    if (-not $beside) { foreach ($t in $text) { if ($t) { Out "  $t" } }; Out }
 }
 
 function Ask([string]$label, [string]$default, [scriptblock]$valid) {
