@@ -26,12 +26,6 @@ Open **PowerShell** and run
 irm https://raw.githubusercontent.com/aethctl/NixOS-on-WSL/main/install.ps1 | iex
 ```
 
-`irm` is PowerShell's built in curl.
-
-```bat
-curl -fsSL https://raw.githubusercontent.com/aethctl/NixOS-on-WSL/main/install.ps1 -o "%TEMP%\nixos-on-wsl.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\nixos-on-wsl.ps1"
-```
-
 Setup asks four questions (username, hostname, git user and email), then it will show you what the installer will do, and then does the rest.
 A backup is made during install incase anything goes wrong and running the command again updates instead of reinstalling.
 
@@ -75,24 +69,24 @@ A backup is made during install incase anything goes wrong and running the comma
 
 | | |
 | --- | --- |
-| **WSL** | Installed if it is missing (one permission prompt; if Windows needs a restart, setup carries on by itself after you sign in). |
-| **NixOS** | The latest [NixOS-WSL](https://github.com/nix-community/NixOS-WSL) release, checked against its SHA-256, on a sparse disk that gives space back to Windows. |
+| **WSL** | Installed if it is missing (if Windows needs a restart, setup carries on by itself after you sign in) |
+| **NixOS** | The latest [NixOS-WSL](https://github.com/nix-community/NixOS-WSL) release checked against its SHA-256 on a sparse disk that gives space back to Windows. |
 | **A flake** | `/etc/nixos` is a clone of this repo, pinned by `flake.lock` and owned by you, so editing it needs no `sudo`. Your own values live in `local.nix`, which never leaves your machine. |
 | **Shell** | zsh with suggestions and monochrome highlighting, a [starship](https://starship.rs) prompt, `eza`/`bat`, and a [fastfetch](https://github.com/fastfetch-cli/fastfetch) greeting that picks the largest layout that fits the window. |
 | **Terminal** | A *NixOS Mono* scheme, acrylic, JetBrainsMono Nerd Font and padding, set as Windows Terminal's default profile. It goes in through a [fragment](https://learn.microsoft.com/windows/terminal/json-fragment-extensions), so your `settings.json` stays as it was. |
 | **SSH** | `ssh nixos` from Windows on port 2222, keys only (your Windows `~/.ssh/*.pub`), with the `Host` entry written for you. |
-| **Signed commits** | When the Windows ssh-agent holds a key, Linux reaches it through [wsl2-ssh-agent](https://github.com/mame/wsl2-ssh-agent). Every commit and tag is signed, and pushes use the same key. The private half never leaves Windows. |
-| **Dev tools** | direnv + nix-direnv (`use flake`), podman as `docker`, distrobox, act, gh, cachix, nixd, nixfmt, and `~/dev` on the fast Linux disk. |
+| **Signed commits** | When the Windows ssh agent holds a key, Linux reaches it through [wsl2-ssh-agent](https://github.com/mame/wsl2-ssh-agent). Every commit and tag is signed, and pushes use the same key. The private half never leaves Windows. |
+| **Dev tools** | direnv + nix-direnv (`use flake`), podman as `docker`, distrobox, act, gh, cachix, nixd, nixfmt, and `~/dev` on the disk. |
 
 ## Day to day
 
 | Command | Does |
 | --- | --- |
-| `rebuild` | Apply `/etc/nixos` after editing it. |
-| `update` | Newer packages: move `flake.lock` forward, then rebuild. |
-| `upgrade` | Newer configuration: pull this repo into `/etc/nixos`, then rebuild. |
-| `nixconf` | `cd /etc/nixos`. |
-| `fetch` | The greeting again. |
+| `rebuild` | `sudo nixos-rebuild switch --flake /etc/nixos#nixos` |
+| `update` | `nix flake update --flake /etc/nixos && rebuild` |
+| `upgrade` | `git -C /etc/nixos rm --cached -q --ignore-unmatch local.nix && git -C /etc/nixos pull --autostashgit && -C /etc/nixos add --intent-to-add --force local.nix && sudo nixos-rebuild switch --flake /etc/nixos#nixos` |
+| `nixconf` | `cd /etc/nixos` |
+| `fetch` | `fastfetch` |
 
 ## Make it yours
 
